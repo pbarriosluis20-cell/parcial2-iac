@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mi Tienda</title>
+  <style>
+    :root { --azul: #1f4e79; --gris: #f3f5f8; --borde: #d6dde6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--gris); color: #1d2430; }
+    header { background: var(--azul); color: #fff; padding: 18px 24px; }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    header small { opacity: .85; }
+    main { max-width: 900px; margin: 24px auto; padding: 0 16px; display: grid; gap: 20px; }
+    section { background: #fff; border: 1px solid var(--borde); border-radius: 8px; padding: 18px; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--borde); }
+    th { background: var(--gris); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    form { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; }
+    input, button { padding: 8px; font-size: .95rem; border: 1px solid var(--borde); border-radius: 6px; }
+    button { background: var(--azul); color: #fff; border: none; cursor: pointer; }
+    .estado { display: flex; gap: 16px; flex-wrap: wrap; font-size: .9rem; }
+    .ok { color: #1a7f37; } .mal { color: #b42318; }
+    #mensaje { margin-top: 8px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mi Tienda</h1>
+    <small>Frontend en Amazon S3 · API en ECS Fargate · Datos en Amazon RDS</small>
+  </header>
+
+  <main>
+    <section>
+      <h2>Estado del sistema</h2>
+      <div class="estado">
+        <span>API: <strong id="api">consultando…</strong></span>
+        <span>Versión desplegada: <strong id="version">-</strong></span>
+        <span>Base de datos: <strong id="bd">consultando…</strong></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Catálogo de productos</h2>
+      <table>
+        <thead><tr><th>#</th><th>Producto</th><th>Precio (USD)</th><th>Stock</th></tr></thead>
+        <tbody id="productos"><tr><td colspan="4">Cargando…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Agregar producto (panel de administración)</h2>
+      <form id="formulario">
+        <input id="nombre" placeholder="Nombre" required maxlength="120">
+        <input id="precio" type="number" step="0.01" min="0" placeholder="Precio" required>
+        <input id="stock" type="number" step="1" min="0" placeholder="Stock" value="0">
+        <button type="submit">Guardar</button>
+      </form>
+      <div id="mensaje"></div>
+    </section>
+  </main>
+
+  <!-- config.js lo genera el pipeline con la URL del balanceador -->
+  <script src="config.js"></script>
+  <script>
+    const API = (window.API_URL || "").replace(/\/$/, "");
+
+    function marcar(id, texto, bien) {
+      const el = document.getElementById(id);
+      el.textContent = texto;
+      el.className = bien ? "ok" : "mal";
+    }
+
+    async function cargarEstado() {
+      try {
+        const r = await fetch(API + "/");
+        const datos = await r.json();
+        marcar("api", "en línea", true);
+        document.getElementById("version").textContent = datos.version;
+      } catch (e) { marcar("api", "sin conexión", false); }
+      try {
+        const r = await fetch(API + "/db");
+        const datos = await r.json();
+        marcar("bd", r.ok ? "conectada (" + datos.hora_servidor + ")" : "sin conexión", r.ok);
+      } catch (e) { marcar("bd", "sin conexión", false); }
+    }
+
+    async function cargarProductos() {
+      const cuerpo = document.getElementById("productos");
+      try {
+        const r = await fetch(API + "/api/productos");
+        const datos = await r.json();
+        cuerpo.innerHTML = "";
+        for (const p of datos.productos) {
+          const fila = document.createElement("tr");
+          [p.id, p.nombre, p.precio.toFixed(2), p.stock].forEach((valor, i) => {
+            const celda = document.createElement("td");
+            celda.textContent = valor; // textContent evita inyección de HTML
+            if (i !== 1) celda.className = "num";
+            fila.appendChild(celda);
+          });
+          cuerpo.appendChild(fila);
+        }
+      } catch (e) {
+        cuerpo.innerHTML = '<tr><td colspan="4" class="mal">No se pudo cargar el catálogo</td></tr>';
+      }
+    }
+
+    document.getElementById("formulario").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      const cuerpo = {
+        nombre: document.getElementById("nombre").value,
+        precio: parseFloat(document.getElementById("precio").value),
+        stock: parseInt(document.getElementById("stock").value || "0", 10),
+      };
+      const r = await fetch(API + "/api/productos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cuerpo),
+      });
+      const datos = await r.json();
+      marcar("mensaje", r.ok ? "Producto guardado con id " + datos.id : "Error: " + datos.error, r.ok);
+      if (r.ok) { evento.target.reset(); cargarProductos(); }
+    });
+
+    cargarEstado();
+    cargarProductos();
+  </script>
+</body>
+</html>

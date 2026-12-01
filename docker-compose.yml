@@ -1,0 +1,40 @@
+# Prueba local ANTES de subir a AWS (misma idea del laboratorio de Docker Compose).
+# En AWS la base de datos NO es un contenedor: es Amazon RDS.
+services:
+  web:
+    build:
+      context: ./app
+      args:
+        APP_VERSION: local-compose
+    ports:
+      - "5000:5000"
+    environment:
+      DB_HOST: db
+      DB_NAME: tienda
+      DB_USER: tiendaadmin
+      DB_PASSWORD: ${DB_PASSWORD:-solo-local-123}
+      DB_SSLMODE: disable   # el PostgreSQL local no tiene SSL; en RDS se usa "require"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [red_tienda]
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: tienda
+      POSTGRES_USER: tiendaadmin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-solo-local-123}
+    volumes:
+      - datos_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tiendaadmin -d tienda"]
+      interval: 2s
+      retries: 15
+    networks: [red_tienda]
+
+networks:
+  red_tienda:
+
+volumes:
+  datos_db:

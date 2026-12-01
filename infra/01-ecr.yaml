@@ -1,0 +1,44 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Parcial 2 - Stack 1 de 2. Repositorio privado de ECR para las imagenes de la tienda.
+  Va en un stack aparte porque la imagen debe existir ANTES de crear el servicio de ECS.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: mi-tienda
+    AllowedPattern: "^[a-z0-9-]+$"
+    Description: Prefijo para nombrar los recursos (minusculas y guiones)
+
+Resources:
+  Repositorio:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Ref ProjectName
+      ImageTagMutability: MUTABLE
+      EmptyOnDelete: true # al borrar el stack tambien se borran las imagenes (laboratorio)
+      ImageScanningConfiguration:
+        ScanOnPush: true # escaneo de vulnerabilidades en cada push (Parcial 1)
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Conservar solo las ultimas 10 imagenes para no pagar almacenamiento de mas",
+                "selection": { "tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 10 },
+                "action": { "type": "expire" }
+              }
+            ]
+          }
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+
+Outputs:
+  RepositoryUri:
+    Description: URI para etiquetar (docker tag) y subir (docker push) la imagen
+    Value: !GetAtt Repositorio.RepositoryUri
+  RepositoryName:
+    Value: !Ref Repositorio

@@ -1,0 +1,110 @@
+# Pipeline de CI/CD de la tienda.
+# CI: en cada pull request y push se corren el linter y las pruebas.
+# CD: en cada push a main se construye la imagen, se sube a ECR, se despliega en
+#     ECS (rolling update sin caida) y se publica el frontend en S3.
+name: CI/CD mi-tienda
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: # permite lanzarlo a mano desde la pestania Actions
+
+permissions:
+  id-token: write # necesario para el login a AWS con OIDC
+  contents: read
+
+concurrency:
+  group: despliegue-main
+  cancel-in-progress: false # nunca cortar un despliegue a la mitad
+
+jobs:
+  pruebas:
+    name: CI - lint y pruebas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Linter (flake8)
+        run: flake8 --max-line-length 110 .
+
+      - name: Pruebas unitarias (pytest)
+        run: pytest -v
+
+  despliegue:
+    name: CD - build, push y deploy
+    needs: pruebas
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login a AWS con OIDC (sin claves guardadas)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login a Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Construir y subir la imagen
+        id: imagen
+        env:
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          REPOSITORIO: ${{ vars.ECR_REPOSITORY }}
+        run: |
+          ETIQUETA="${GITHUB_SHA::7}"
+          IMAGEN="$REGISTRO/$REPOSITORIO:$ETIQUETA"
+          docker build --build-arg APP_VERSION="$ETIQUETA" -t "$IMAGEN" app
+          docker push "$IMAGEN"
+          echo "imagen=$IMAGEN" >> "$GITHUB_OUTPUT"
+
+      - name: Descargar la definicion de tarea actual
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "${{ vars.TASK_FAMILY }}" \
+            --query taskDefinition > task-def.json
+
+      - name: Poner la nueva imagen en la definicion de tarea
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-def.json
+          container-name: web
+          image: ${{ steps.imagen.outputs.imagen }}
+
+      - name: Desplegar en ECS y esperar a que quede estable
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          service: ${{ vars.ECS_SERVICE }}
+          wait-for-service-stability: true
+
+      - name: Prueba de humo (smoke test) contra el balanceador
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "${{ vars.API_URL }}/health"; then echo; break; fi
+            sleep 6
+          done
+          curl -fsS "${{ vars.API_URL }}/" | tee /dev/stderr | grep -q "${GITHUB_SHA::7}"
+
+      - name: Publicar el frontend en S3
+        run: |
+          printf 'window.API_URL = "%s";\n' "${{ vars.API_URL }}" > frontend/config.js
+          aws s3 sync frontend/ "s3://${{ vars.FRONTEND_BUCKET }}/" --delete
