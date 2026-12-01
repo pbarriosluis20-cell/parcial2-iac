@@ -184,7 +184,7 @@ curl localhost:5000/db          # {"conexion":"exitosa", ...}
 curl localhost:5000/api/productos
 docker compose down
 ```
-📸 **Captura 1:** respuesta de `/db` y `/api/productos` en local.
+ **Captura 1:** respuesta de `/db` y `/api/productos` en local.
 
 ### Paso 2 – Stack 1: repositorio ECR y primera imagen
 ```bash
@@ -203,7 +203,7 @@ docker push $URI:v1
 ```
 > Si tu computadora es ARM (Mac M1/M2/M3), usa `docker build --platform linux/amd64 ...`, porque la tarea de Fargate está definida como `X86_64`.
 
-📸 **Captura 2:** stack `mi-tienda-ecr` en `CREATE_COMPLETE` y la imagen `v1` en ECR con el resultado del escaneo.
+**Captura 2:** stack `mi-tienda-ecr` en `CREATE_COMPLETE` y la imagen `v1` en ECR con el resultado del escaneo.
 
 ### Paso 3 – Stack 2: toda la infraestructura
 1. Revisa qué versión de PostgreSQL 16 está disponible:
@@ -236,8 +236,8 @@ docker push $URI:v1
      --query "Stacks[0].Outputs" --output table
    ```
 
-📸 **Captura 3:** stack en `CREATE_COMPLETE` (pestaña Recursos y pestaña Salidas).
-📸 **Captura 4:** mapa de recursos de la VPC (VPC → *Resource map*), donde se ven las 4 subredes en 2 AZ.
+**Captura 3:** stack en `CREATE_COMPLETE` (pestaña Recursos y pestaña Salidas).
+**Captura 4:** mapa de recursos de la VPC (VPC → *Resource map*), donde se ven las 4 subredes en 2 AZ.
 
 ### Paso 4 – Verificar la aplicación
 ```bash
@@ -253,10 +253,10 @@ printf 'window.API_URL = "%s";\n' "$API" > frontend/config.js
 aws s3 sync frontend/ s3://$FRONT/ --delete
 salida UrlFrontend    # abre esta URL en el navegador
 ```
-📸 **Captura 5:** `/db` respondiendo desde el ALB, que demuestra que la conexión a RDS es real.
-📸 **Captura 6:** el sitio del frontend con el catálogo, después de agregar un producto.
-📸 **Captura 7:** ECS → servicio con 2/2 tareas en *Running* en subredes privadas y el target group con 2 destinos *healthy*.
-📸 **Captura 8:** RDS → instancia con *Acceso público: No* y *Cifrado: Habilitado*.
+ **Captura 5:** `/db` respondiendo desde el ALB, que demuestra que la conexión a RDS es real.
+ **Captura 6:** el sitio del frontend con el catálogo, después de agregar un producto.
+ **Captura 7:** ECS → servicio con 2/2 tareas en *Running* en subredes privadas y el target group con 2 destinos *healthy*.
+ **Captura 8:** RDS → instancia con *Acceso público: No* y *Cifrado: Habilitado*.
 
 ### Paso 5 – Configurar GitHub y probar el CI/CD
 1. En GitHub: **Settings → Secrets and variables → Actions → Variables** y crea estas variables (no son secretos, por eso van en *Variables*):
@@ -283,9 +283,9 @@ salida UrlFrontend    # abre esta URL en el navegador
 3. En la pestaña **Actions** se ven los dos jobs. Al terminar, `curl $API/` muestra como versión el hash del commit.
 4. **Demostración de actualización automática:** cambia algo visible (por ejemplo, el título en `frontend/index.html` o un producto inicial en `app.py`), haz commit y push, y verifica que la nueva versión queda desplegada sin intervenir en AWS.
 
-📸 **Captura 9:** ejecución del pipeline en verde con todos los pasos.
-📸 **Captura 10:** `curl $API/` antes y después del push, con versiones diferentes.
-📸 **Captura 11:** ECS → pestaña *Implementaciones*, con la nueva revisión de la definición de tarea.
+**Captura 9:** ejecución del pipeline en verde con todos los pasos.
+**Captura 10:** `curl $API/` antes y después del push, con versiones diferentes.
+**Captura 11:** ECS → pestaña *Implementaciones*, con la nueva revisión de la definición de tarea.
 
 ### Paso 6 – Logs y alertas
 ```bash
@@ -301,11 +301,11 @@ TAREA=$(aws ecs list-tasks --cluster $(salida ClusterEcs) --service-name $(salid
   --query "taskArns[0]" --output text)
 aws ecs stop-task --cluster $(salida ClusterEcs) --task $TAREA --reason "Prueba de autorecuperacion"
 ```
-📸 **Captura 12:** grupo de logs con las peticiones (`GET /api/productos ... 200`).
-📸 **Captura 13:** lista de alarmas de CloudWatch y el correo de la alarma de prueba.
-📸 **Captura 14:** dashboard `mi-tienda-dev`.
-📸 **Captura 15:** ECS reemplazando la tarea detenida, con el servicio volviendo a 2/2.
-📸 **Captura 16:** presupuesto creado en *Billing → Budgets*.
+**Captura 12:** grupo de logs con las peticiones (`GET /api/productos ... 200`).
+**Captura 13:** lista de alarmas de CloudWatch y el correo de la alarma de prueba.
+**Captura 14:** dashboard `mi-tienda-dev`.
+**Captura 15:** ECS reemplazando la tarea detenida, con el servicio volviendo a 2/2.
+**Captura 16:** presupuesto creado en *Billing → Budgets*.
 
 ### Paso 7 – Limpieza (el mismo día)
 El orden importa: un bucket con archivos no se puede borrar, y la VPC no se borra mientras tenga recursos dentro.
@@ -323,7 +323,7 @@ aws logs delete-log-group --log-group-name /aws/ecs/containerinsights/$PROYECTO-
 - Revisa en **AWS Resource Explorer** y en **Facturación** que no haya quedado nada encendido.
 - Elimina la **clave de acceso** del usuario administrador y, si quieres, el repositorio de GitHub o sus variables.
 
-📸 **Captura 17:** stacks en `DELETE_COMPLETE` y Resource Explorer sin recursos del proyecto.
+**Captura 17:** stacks en `DELETE_COMPLETE` y Resource Explorer sin recursos del proyecto.
 
 ---
 
