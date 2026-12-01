@@ -759,8 +759,12 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                # solo la rama main de ESTE repositorio puede desplegar
-                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/main"
+              StringLike:
+                # solo la rama main de ESTE repositorio puede desplegar. Se aceptan los dos
+                # formatos del token: el clasico y el "immutable subject" de GitHub (agrega IDs)
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/main"
+                  - !Sub "repo:${GitHubOwner}@*/${GitHubRepo}@*:ref:refs/heads/main"
       Policies:
         - PolicyName: DesplegarTienda
           PolicyDocument:
